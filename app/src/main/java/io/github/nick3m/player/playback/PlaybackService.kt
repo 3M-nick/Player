@@ -40,6 +40,7 @@ class PlaybackService : MediaSessionService() {
     private var effects: AudioEffects? = null
     private var ticker: Job? = null
     private var listenedMs = 0L
+    private var measuredAt: Long? = null
     private var counted = false
     private var errorsInRow = 0
 
@@ -127,8 +128,11 @@ class PlaybackService : MediaSessionService() {
     private fun updateWidget() = PlayerWidget.update(this, player.currentMediaItem?.mediaMetadata, player.isPlaying)
 
     /** Do statistik se skladba započítá po 20 s poslechu, u kratších v polovině. */
-    private fun tick(ms: Long) {
-        listenedMs += ms
+    private fun countListening() {
+        // Měří se skutečný čas, aby se neztratily úseky mezi krátkými výpadky zvuku.
+        val now = SystemClock.elapsedRealtime()
+        listenedMs += now - (measuredAt ?: now)
+        measuredAt = if (player.isPlaying) now else null
         val duration = player.duration.takeIf { it != C.TIME_UNSET } ?: return
         if (counted || listenedMs < minOf(20_000L, duration / 2)) return
         counted = true
@@ -139,13 +143,14 @@ class PlaybackService : MediaSessionService() {
     private val listener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             ticker?.cancel()
+            countListening()
             if (isPlaying) {
                 errorsInRow = 0
                 ticker = scope.launch {
                     var seconds = 0
                     while (isActive) {
                         delay(1_000)
-                        tick(1_000)
+                        countListening()
                         if (++seconds % 10 == 0) savePosition()
                     }
                 }
@@ -157,6 +162,7 @@ class PlaybackService : MediaSessionService() {
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             listenedMs = 0
+            measuredAt = if (player.isPlaying) SystemClock.elapsedRealtime() else null
             counted = false
             savePosition()
             updateWidget()

@@ -1,6 +1,7 @@
 package io.github.nick3m.player
 
 import android.Manifest
+import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.ContentProvider
 import android.content.ContentValues
@@ -9,6 +10,8 @@ import android.database.MatrixCursor
 import android.graphics.Bitmap
 import android.net.Uri
 import android.provider.MediaStore.Audio.Media
+import android.view.View
+import android.widget.TextView
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -19,10 +22,13 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.media3.common.MediaMetadata
 import androidx.test.core.app.ApplicationProvider
 import io.github.nick3m.player.playback.PlaybackService
+import io.github.nick3m.player.widget.PlayerWidget
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.ExternalResource
@@ -111,5 +117,17 @@ class ScreenTest {
         compose.onNodeWithText("Na cesty").performClick()
         compose.waitForIdle()
         assertEquals(1, compose.activity.app.userData.state.value.playlists.single().keys.size)
+    }
+
+    @Test fun `widget ukaze skladbu a jeho tlacitka jdou stisknout`() {
+        val context = compose.activity
+        val shadow = shadowOf(AppWidgetManager.getInstance(context))
+        val id = shadow.createWidget(PlayerWidget::class.java, R.layout.player_widget)
+        PlayerWidget.update(context, MediaMetadata.Builder().setTitle("Žár").setArtist("Kapela Uhlí").build(), playing = true)
+        // Robolectric neváže vytvořený widget na getAppWidgetIds, proto překreslení vyvoláme jako systém.
+        PlayerWidget().onUpdate(context, AppWidgetManager.getInstance(context), intArrayOf(id))
+        val view = shadow.getViewFor(id)
+        assertEquals("Žár", view.findViewById<TextView>(R.id.w_title).text.toString())
+        listOf(R.id.w_prev, R.id.w_play, R.id.w_next).forEach { assertTrue(view.findViewById<View>(it).hasOnClickListeners()) }
     }
 }
