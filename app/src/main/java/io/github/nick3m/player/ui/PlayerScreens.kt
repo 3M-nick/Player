@@ -28,15 +28,19 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Forward30
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
+import androidx.compose.material.icons.filled.Replay30
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
@@ -212,11 +216,36 @@ private fun SeekBar(ui: Ui, song: Song) {
         onValueChangeFinished = { dragged?.let { ui.app.player.seekTo((it * duration).toLong()) } },
         modifier = Modifier.padding(top = 12.dp),
     )
-    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         Text(formatDuration(shown), style = MaterialTheme.typography.labelMedium)
+        if (song.isLong) LongControls(ui)
         Text(formatDuration(duration), style = MaterialTheme.typography.labelMedium)
     }
 }
+
+/** Ovládání mluveného slova; u hudby se nezobrazuje. */
+@Composable
+private fun LongControls(ui: Ui) {
+    val speed by ui.app.settings.speed.collectAsStateWithLifecycle()
+    var open by remember { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        IconButton(ui.app.player::skipBack) { Icon(Icons.Default.Replay30, "Zpět o 30 sekund", Modifier.size(30.dp)) }
+        Box {
+            TextButton({ open = true }) { Text(speedLabel(speed), style = MaterialTheme.typography.titleMedium) }
+            DropdownMenu(open, { open = false }) {
+                listOf(.75f, 1f, 1.25f, 1.5f, 1.75f, 2f).forEach {
+                    DropdownMenuItem(
+                        { Text(speedLabel(it), fontWeight = if (it == speed) FontWeight.Bold else null) },
+                        { open = false; ui.app.settings.setSpeed(it) },
+                    )
+                }
+            }
+        }
+        IconButton(ui.app.player::skipForward) { Icon(Icons.Default.Forward30, "Vpřed o 30 sekund", Modifier.size(30.dp)) }
+    }
+}
+
+private fun speedLabel(speed: Float) = "$speed×".replace(".0×", "×").replace('.', ',')
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

@@ -220,13 +220,17 @@ fun SongList(
             }
         }
         itemsIndexed(songs, { _, s -> s.id }) { index, song ->
+            val resume = ui.positions[song.key]
+            val length = formatDuration(song.durationMs)
             MediaRow(
-                song.title, "${song.artist} · ${formatDuration(song.durationMs)}", { ui.app.player.play(songs, index) },
+                song.title, if (resume != null) "${formatDuration(resume)} z $length · ${song.artist}" else "${song.artist} · $length", { ui.app.player.play(songs, index) },
                 leading = { Artwork(song.id, Modifier.size(52.dp)) },
                 active = ui.player.songId == song.id,
                 trailing = {
+                    val restart = MenuAction("Přehrát od začátku") { ui.app.positions.clear(song); ui.app.player.play(songs, index) }
                     OverflowMenu(
-                        listOf(
+                        listOfNotNull(
+                            restart.takeIf { resume != null },
                             MenuAction("Přehrát jako další") { ui.app.player.playNext(song); ui.message("Zahraje jako další") },
                             MenuAction("Přidat do fronty") { ui.app.player.enqueue(listOf(song)); ui.message("Přidáno do fronty") },
                             MenuAction("Přidat do playlistu") { ui.addToPlaylist(listOf(song)) },

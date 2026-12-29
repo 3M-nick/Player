@@ -18,7 +18,10 @@ data class Song(
     val durationMs: Long,
     val track: Int,
     val addedAt: Long,
-)
+) {
+    /** Rozhovory, podcasty a audioknihy: pamatuje se místo a jde měnit rychlost. */
+    val isLong get() = durationMs >= 10 * 60_000
+}
 
 enum class GroupType(val label: String) {
     ALBUM("Alba"), ARTIST("Interpreti"), FOLDER("Složky"), GENRE("Žánry")

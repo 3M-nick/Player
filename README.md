@@ -6,6 +6,7 @@ Hudební přehrávač pro Android bez reklam a bez přístupu k internetu. Hraje
 - Skladby, alba, interpreti, složky, žánry; řazení a hledání bez ohledu na diakritiku
 - Vlastní playlisty, oblíbené, naposledy přehrané, nejhranější, nedávno přidané
 - Přehrávání na pozadí, ovládání ze zamčené obrazovky, sluchátek a widgetu
+- Nahrávky od 10 minut: pokračování od místa, kde poslech skončil, skok o 30 s a rychlost 0,75–2×
 - Fronta, náhodné pořadí, opakování, časovač vypnutí, ekvalizér, barevná témata
 
 Formáty: MP3, AAC/M4A, FLAC, OGG, Opus, WAV. APE a MIDI podporované nejsou.

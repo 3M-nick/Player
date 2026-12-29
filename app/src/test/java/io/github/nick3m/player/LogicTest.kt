@@ -4,6 +4,7 @@ import androidx.media3.common.MediaItem
 import io.github.nick3m.player.data.EqPreset
 import io.github.nick3m.player.data.GroupType
 import io.github.nick3m.player.data.Playlist
+import io.github.nick3m.player.data.PositionStore
 import io.github.nick3m.player.data.Song
 import io.github.nick3m.player.data.SongSort
 import io.github.nick3m.player.data.UserData
@@ -94,5 +95,18 @@ class LogicTest {
         val junk = MediaItem.Builder().setMediaId("../../x").setUri("http://example.com/a.mp3").build()
         val result = resolveRequested(listOf(evil, junk)).single()
         assertEquals("content://media/external/audio/media/7", result.localConfiguration!!.uri.toString())
+    }
+
+    @Test fun `misto v dlouhe nahravce`() {
+        val prefs = org.robolectric.RuntimeEnvironment.getApplication().getSharedPreferences("p", 0)
+        val talk = song(1, "Rozhovor").copy(durationMs = 3_600_000)
+        val store = PositionStore(prefs)
+        store.save(song(2, "Písnička"), 60_000)
+        assertTrue(store.state.value.isEmpty())
+        store.save(talk, 1_200_000)
+        store.save(talk, 200) // otevření od začátku místo nepřepíše
+        assertEquals(mapOf(talk.key to 1_200_000L), PositionStore(prefs).state.value)
+        store.save(talk, 3_590_000) // doposlechnuto
+        assertTrue(PositionStore(prefs).state.value.isEmpty())
     }
 }

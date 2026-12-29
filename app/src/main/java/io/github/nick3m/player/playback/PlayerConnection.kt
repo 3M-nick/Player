@@ -102,6 +102,8 @@ class PlayerConnection(private val context: Context) {
 
     fun next() = with { seekToNextMediaItem() }
     fun previous() = with { seekToPrevious() }
+    fun skipBack() = with { seekBack() }
+    fun skipForward() = with { seekForward() }
     fun seekTo(ms: Long) = with { seekTo(ms) }
     fun jumpTo(index: Int) = with { seekToDefaultPosition(index); prepare(); play() }
     fun toggleShuffle() = with { shuffleModeEnabled = !shuffleModeEnabled }

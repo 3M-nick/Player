@@ -34,6 +34,15 @@ class Settings(private val prefs: SharedPreferences) {
     )
     val eq: StateFlow<EqSettings> = _eq
 
+    private val _speed = MutableStateFlow(prefs.getFloat("speed", 1f))
+    /** Rychlost dlouhých nahrávek; hudba hraje vždy normálně. */
+    val speed: StateFlow<Float> = _speed
+
+    fun setSpeed(speed: Float) {
+        _speed.value = speed
+        prefs.edit { putFloat("speed", speed) }
+    }
+
     fun setLook(look: Look) {
         _look.value = look
         prefs.edit { putString("mode", look.mode.name); putString("accent", look.accent.name) }
