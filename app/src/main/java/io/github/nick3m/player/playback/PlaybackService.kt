@@ -115,13 +115,14 @@ class PlaybackService : MediaSessionService() {
         return MediaItemsWithStartPosition(available.map { it.toMediaItem() }, index, if (current != null) saved.positionMs else 0)
     }
 
-    /** Vrátí poslední frontu pozastavenou; soubor se otevře až po stisku přehrávání. */
+    /** Vrátí poslední frontu pozastavenou. */
     private fun restore(saved: MediaItemsWithStartPosition) {
         app.settings.loadQueue().let {
             player.shuffleModeEnabled = it.shuffle
             player.repeatMode = it.repeat
         }
         player.setMediaItems(saved.mediaItems, saved.startIndex, saved.startPositionMs)
+        player.prepare() // bez otevřeného souboru by nešlo posouvat místo před spuštěním
     }
 
     private fun savePosition() {
@@ -186,6 +187,8 @@ class PlaybackService : MediaSessionService() {
         override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
             if (old.windowUid != new.windowUid || reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION) {
                 song(old.mediaItem)?.let { app.positions.save(it, old.positionMs) }
+            } else if (reason == Player.DISCONTINUITY_REASON_SEEK) {
+                savePosition()
             }
         }
 

@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -20,6 +21,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
@@ -28,13 +32,11 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.Forward30
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
-import androidx.compose.material.icons.filled.Replay30
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
@@ -43,12 +45,14 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -60,11 +64,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -73,12 +81,13 @@ import io.github.nick3m.player.data.Song
 import io.github.nick3m.player.data.formatDuration
 import io.github.nick3m.player.playback.Sleep
 import io.github.nick3m.player.playback.SleepTimer
+import io.github.nick3m.player.playback.parseSleepMinutes
 import kotlinx.coroutines.delay
 
 /** Pozice se čte opakovaně, jen když hudba hraje a obrazovka je vidět. */
 @Composable
 private fun position(ui: Ui): State<Long> =
-    produceState(ui.app.player.positionMs(), ui.player.songId, ui.player.playing) {
+    produceState(ui.app.player.positionMs(), ui.player.songId, ui.player.playing, ui.player.jumps) {
         do {
             value = ui.app.player.positionMs()
             delay(500)
@@ -218,30 +227,52 @@ private fun SeekBar(ui: Ui, song: Song) {
     )
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         Text(formatDuration(shown), style = MaterialTheme.typography.labelMedium)
-        if (song.isLong) LongControls(ui)
+        if (song.isLong) SpeedButton(ui)
         Text(formatDuration(duration), style = MaterialTheme.typography.labelMedium)
     }
+    if (song.isLong) SkipButtons(ui)
 }
 
-/** Ovládání mluveného slova; u hudby se nezobrazuje. */
+private class Skip(val seconds: Int, val label: String, val spoken: String)
+
+private val skips = listOf(
+    Skip(5, "5 s", "5 sekund"), Skip(10, "10 s", "10 sekund"), Skip(30, "30 s", "30 sekund"), Skip(60, "1 min", "1 minutu"),
+)
+
+/** Skoky a rychlost jsou pro mluvené slovo; u hudby se nezobrazují. */
 @Composable
-private fun LongControls(ui: Ui) {
-    val speed by ui.app.settings.speed.collectAsStateWithLifecycle()
-    var open by remember { mutableStateOf(false) }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        IconButton(ui.app.player::skipBack) { Icon(Icons.Default.Replay30, "Zpět o 30 sekund", Modifier.size(30.dp)) }
-        Box {
-            TextButton({ open = true }) { Text(speedLabel(speed), style = MaterialTheme.typography.titleMedium) }
-            DropdownMenu(open, { open = false }) {
-                listOf(.75f, 1f, 1.25f, 1.5f, 1.75f, 2f).forEach {
-                    DropdownMenuItem(
-                        { Text(speedLabel(it), fontWeight = if (it == speed) FontWeight.Bold else null) },
-                        { open = false; ui.app.settings.setSpeed(it) },
-                    )
+private fun SkipButtons(ui: Ui) {
+    Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
+        listOf(-1 to "Zpět", 1 to "Vpřed").forEach { (direction, name) ->
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+                Text(name, Modifier.width(48.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                skips.forEach { skip ->
+                    FilledTonalButton(
+                        { ui.app.player.skipBy(direction * skip.seconds * 1_000L) },
+                        Modifier.weight(1f).height(40.dp).semantics { contentDescription = "$name o ${skip.spoken}" },
+                        contentPadding = PaddingValues(0.dp),
+                    ) { Text(skip.label, maxLines = 1) }
                 }
             }
         }
-        IconButton(ui.app.player::skipForward) { Icon(Icons.Default.Forward30, "Vpřed o 30 sekund", Modifier.size(30.dp)) }
+        Spacer(Modifier.height(6.dp))
+    }
+}
+
+@Composable
+private fun SpeedButton(ui: Ui) {
+    val speed by ui.app.settings.speed.collectAsStateWithLifecycle()
+    var open by remember { mutableStateOf(false) }
+    Box {
+        TextButton({ open = true }) { Text("Rychlost ${speedLabel(speed)}") }
+        DropdownMenu(open, { open = false }) {
+            listOf(.75f, 1f, 1.25f, 1.5f, 1.75f, 2f).forEach {
+                DropdownMenuItem(
+                    { Text(speedLabel(it), fontWeight = if (it == speed) FontWeight.Bold else null) },
+                    { open = false; ui.app.settings.setSpeed(it) },
+                )
+            }
+        }
     }
 }
 
@@ -268,19 +299,31 @@ private fun QueueSheet(ui: Ui, onDismiss: () -> Unit) {
 
 @Composable
 private fun SleepDialog(onDismiss: () -> Unit) {
+    var custom by rememberSaveable { mutableStateOf("") }
+    val minutes = parseSleepMinutes(custom)
     val sleep by SleepTimer.state.collectAsStateWithLifecycle()
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Zastavit hudbu") },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 when (val s = sleep) {
                     is Sleep.At -> Text("Zbývá asi ${(s.elapsed - SystemClock.elapsedRealtime()) / 60_000 + 1} min")
                     Sleep.EndOfTrack -> Text("Zastaví se na konci skladby")
                     null -> Unit
                 }
-                listOf(15, 30, 45, 60, 90).forEach { TextButton({ SleepTimer.minutes(it); onDismiss() }) { Text("Za $it minut") } }
+                listOf(15, 30, 45).forEach { TextButton({ SleepTimer.minutes(it); onDismiss() }) { Text("Za $it minut") } }
                 TextButton({ SleepTimer.endOfTrack(); onDismiss() }) { Text("Na konci skladby") }
+                Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        custom, { custom = it.filter(Char::isDigit).take(3) }, Modifier.weight(1f),
+                        label = { Text("Vlastní (min)") }, singleLine = true,
+                        isError = custom.isNotEmpty() && minutes == null,
+                        supportingText = { Text("1 až 720 minut") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    )
+                    TextButton({ minutes?.let(SleepTimer::minutes); onDismiss() }, enabled = minutes != null) { Text("Nastavit") }
+                }
             }
         },
         confirmButton = { TextButton(onDismiss) { Text("Zavřít") } },

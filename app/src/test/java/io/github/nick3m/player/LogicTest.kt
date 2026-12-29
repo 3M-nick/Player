@@ -14,6 +14,7 @@ import io.github.nick3m.player.data.formatDuration
 import io.github.nick3m.player.data.grouped
 import io.github.nick3m.player.data.search
 import io.github.nick3m.player.data.sortedFor
+import io.github.nick3m.player.playback.parseSleepMinutes
 import io.github.nick3m.player.playback.resolveRequested
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
@@ -108,5 +109,9 @@ class LogicTest {
         assertEquals(mapOf(talk.key to 1_200_000L), PositionStore(prefs).state.value)
         store.save(talk, 3_590_000) // doposlechnuto
         assertTrue(PositionStore(prefs).state.value.isEmpty())
+    }
+
+    @Test fun `vlastni minuty casovace`() {
+        assertEquals(listOf(1, 25, 720, null, null, null), listOf("1", " 25 ", "720", "0", "721", "").map(::parseSleepMinutes))
     }
 }

@@ -86,7 +86,7 @@ class MusicLibrary(private val context: Context, private val scope: CoroutineSco
                     id = c.getLong(0),
                     key = "${c.getString(8)}:$folder$name",
                     title = text(1, name),
-                    artist = text(2, "Neznámý interpret"),
+                    artist = text(2, "Unknown"),
                     album = text(3, "Neznámé album"),
                     albumId = c.getLong(4),
                     genre = text(5, "Bez žánru"),
