@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">Player</string>
+    <string name="widget_name">Ovládání přehrávače</string>
+    <string name="nothing_playing">Nic nehraje</string>
+    <string name="previous">Předchozí</string>
+    <string name="play_pause">Přehrát nebo pozastavit</string>
+    <string name="next">Další</string>
+</resources>

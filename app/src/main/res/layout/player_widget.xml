@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/w_root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/w_bg" android:gravity="center_vertical" android:orientation="horizontal"
+    android:paddingStart="12dp" android:paddingEnd="4dp">
+    <ImageView android:id="@+id/w_art" android:layout_width="44dp" android:layout_height="44dp"
+        android:importantForAccessibility="no" android:scaleType="centerCrop" android:src="@drawable/w_note" />
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+        android:layout_marginStart="10dp" android:orientation="vertical">
+        <TextView android:id="@+id/w_title" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:ellipsize="end" android:maxLines="1" android:text="@string/nothing_playing" android:textColor="#FFFFFF" android:textSize="15sp" />
+        <TextView android:id="@+id/w_artist" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:ellipsize="end" android:maxLines="1" android:textColor="#CCFFFFFF" android:textSize="13sp" />
+    </LinearLayout>
+    <ImageButton android:id="@+id/w_prev" android:layout_width="48dp" android:layout_height="48dp" android:background="?android:attr/selectableItemBackgroundBorderless" android:contentDescription="@string/previous" android:src="@drawable/w_prev" />
+    <ImageButton android:id="@+id/w_play" android:layout_width="48dp" android:layout_height="48dp" android:background="?android:attr/selectableItemBackgroundBorderless" android:contentDescription="@string/play_pause" android:src="@drawable/w_play" />
+    <ImageButton android:id="@+id/w_next" android:layout_width="48dp" android:layout_height="48dp" android:background="?android:attr/selectableItemBackgroundBorderless" android:contentDescription="@string/next" android:src="@drawable/w_next" />
+</LinearLayout>
