@@ -24,6 +24,21 @@ class PositionStore(private val prefs: SharedPreferences) {
         }
     }
 
+    fun replace(positions: Map<String, Long>) {
+        _state.value = positions
+        prefs.edit {
+            clear()
+            positions.forEach { (key, position) -> putLong(key, position) }
+        }
+    }
+
+    fun moved(map: Map<String, String>) {
+        val old = _state.value.filterKeys(map::containsKey)
+        if (old.isEmpty()) return
+        // Má-li nový soubor už vlastní místo, je novější, a proto platí.
+        replace(old.mapKeys { map.getValue(it.key) } + (_state.value - old.keys))
+    }
+
     fun clear(song: Song) {
         if (song.key !in _state.value) return
         _state.value -= song.key

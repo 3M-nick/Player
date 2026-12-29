@@ -6,6 +6,7 @@ import kotlin.math.ln
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
+import org.json.JSONObject
 
 enum class ThemeMode(val label: String) { SYSTEM("Podle systému"), LIGHT("Světlý"), DARK("Tmavý") }
 enum class Accent(val label: String) {
@@ -16,6 +17,32 @@ data class Look(val mode: ThemeMode = ThemeMode.SYSTEM, val accent: Accent = Acc
 
 /** Zisky jsou v milibelech (100 mB = 1 dB), jak je používá Android. */
 data class EqSettings(val enabled: Boolean = false, val gains: List<Int> = emptyList(), val bass: Int = 0)
+
+/** Část nastavení, která se ukládá do zálohy. */
+data class SavedSettings(
+    val look: Look, val eq: EqSettings, val speed: Float, val skipSilence: Boolean, val hidden: Set<String>,
+) {
+    fun toJson(): JSONObject = JSONObject()
+        .put("mode", look.mode.name).put("accent", look.accent.name)
+        .put("eqOn", eq.enabled).put("eqGains", JSONArray(eq.gains)).put("eqBass", eq.bass)
+        .put("speed", speed.toDouble()).put("skipSilence", skipSilence).put("hidden", JSONArray(hidden.toList()))
+
+    companion object {
+        fun fromJson(json: JSONObject): SavedSettings {
+            val gains = json.getJSONArray("eqGains")
+            return SavedSettings(
+                Look(enumOr(json.getString("mode"), ThemeMode.SYSTEM), enumOr(json.getString("accent"), Accent.VIOLET)),
+                EqSettings(json.getBoolean("eqOn"), List(gains.length()) { gains.getInt(it) }.take(32), json.getInt("eqBass").coerceIn(0, 1000)),
+                json.getDouble("speed").toFloat().let { if (it in 0.5f..3f) it else 1f },
+                json.getBoolean("skipSilence"),
+                json.getJSONArray("hidden").strings().filter { it.isNotEmpty() }.toSet(),
+            )
+        }
+    }
+}
+
+private inline fun <reified T : Enum<T>> enumOr(name: String?, default: T) =
+    enumValues<T>().firstOrNull { it.name == name } ?: default
 
 data class SavedQueue(val keys: List<String>, val index: Int, val positionMs: Long, val shuffle: Boolean, val repeat: Int)
 
@@ -37,6 +64,23 @@ class Settings(private val prefs: SharedPreferences) {
     private val _speed = MutableStateFlow(prefs.getFloat("speed", 1f))
     /** Rychlost dlouhých nahrávek; hudba hraje vždy normálně. */
     val speed: StateFlow<Float> = _speed
+
+    private val _skipSilence = MutableStateFlow(prefs.getBoolean("skip_silence", false))
+    /** Také jen pro dlouhé nahrávky; v hudbě patří ticho ke skladbě. */
+    val skipSilence: StateFlow<Boolean> = _skipSilence
+
+    fun setSkipSilence(on: Boolean) {
+        _skipSilence.value = on
+        prefs.edit { putBoolean("skip_silence", on) }
+    }
+
+    private val _hidden = MutableStateFlow(prefs.getStringSet("hidden", null)?.toSet().orEmpty())
+    val hidden: StateFlow<Set<String>> = _hidden
+
+    fun setHidden(folders: Set<String>) {
+        _hidden.value = folders
+        prefs.edit { putStringSet("hidden", folders) }
+    }
 
     fun setSpeed(speed: Float) {
         _speed.value = speed
@@ -67,8 +111,20 @@ class Settings(private val prefs: SharedPreferences) {
         prefs.getBoolean("q_shuffle", false), prefs.getInt("q_repeat", 0),
     )
 
-    private inline fun <reified T : Enum<T>> enumOr(name: String?, default: T) =
-        enumValues<T>().firstOrNull { it.name == name } ?: default
+    fun movedInQueue(map: Map<String, String>) {
+        val keys = loadQueue().keys
+        if (keys.any(map::containsKey)) saveQueue(keys.map { map[it] ?: it })
+    }
+
+    fun save() = SavedSettings(look.value, eq.value, speed.value, skipSilence.value, hidden.value)
+
+    fun restore(saved: SavedSettings) {
+        setLook(saved.look)
+        setEq(saved.eq)
+        setSpeed(saved.speed)
+        setSkipSilence(saved.skipSilence)
+        setHidden(saved.hidden)
+    }
 }
 
 /** Předvolba je křivka (frekvence v Hz → dB); počet pásem se liší podle telefonu, proto se dopočítává. */

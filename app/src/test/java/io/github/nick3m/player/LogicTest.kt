@@ -1,6 +1,19 @@
 package io.github.nick3m.player
 
 import androidx.media3.common.MediaItem
+import io.github.nick3m.player.data.Accent
+import io.github.nick3m.player.data.Backup
+import io.github.nick3m.player.data.BackupException
+import io.github.nick3m.player.data.Bookmark
+import io.github.nick3m.player.data.EqSettings
+import io.github.nick3m.player.data.LibraryState
+import io.github.nick3m.player.data.Look
+import io.github.nick3m.player.data.Print
+import io.github.nick3m.player.data.SavedSettings
+import io.github.nick3m.player.data.ThemeMode
+import io.github.nick3m.player.data.findMoved
+import io.github.nick3m.player.data.foldersToHide
+import io.github.nick3m.player.data.isHidden
 import io.github.nick3m.player.data.EqPreset
 import io.github.nick3m.player.data.GroupType
 import io.github.nick3m.player.data.Playlist
@@ -29,7 +42,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 fun song(id: Long, title: String, artist: String = "A", album: String = "Al", albumId: Long = 1, track: Int = 0, folder: String = "Music/") =
-    Song(id, "external_primary:$folder$title.mp3", title, artist, album, albumId, "Rock", folder, 180_000 + id * 1000, track, id)
+    Song(id, "external_primary:$folder$title.mp3", title, artist, album, albumId, "Rock", folder, 180_000 + id * 1000, track, id, 5_000 + id)
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], application = android.app.Application::class)
@@ -113,5 +126,62 @@ class LogicTest {
 
     @Test fun `vlastni minuty casovace`() {
         assertEquals(listOf(1, 25, 720, null, null, null), listOf("1", " 25 ", "720", "0", "721", "").map(::parseSleepMinutes))
+    }
+
+    @Test fun `presunuty soubor se najde podle otisku`() {
+        val old = song(1, "Žár")
+        val prints = mapOf(old.key to Print(old.size, old.durationMs))
+        val moved = song(9, "Žár", folder = "Hudba/Nové/").copy(size = old.size, durationMs = old.durationMs + 3)
+        val other = song(2, "Jiná")
+        assertEquals(mapOf(old.key to moved.key), findMoved(setOf(old.key), prints, listOf(moved, other)))
+        // Soubor je na místě: nic se nemění.
+        assertTrue(findMoved(setOf(old.key), prints, listOf(old, moved)).isEmpty())
+        // Dva stejně velké soubory jiného jména: raději nic.
+        val twins = listOf(moved.copy(key = "v:a.mp3"), moved.copy(key = "v:b.mp3"))
+        assertTrue(findMoved(setOf(old.key), prints, twins).isEmpty())
+    }
+
+    @Test fun `presun opravi vsechny odkazy`() {
+        val data = UserData(
+            listOf(Playlist(1, "X", listOf("a", "b"))), listOf("a"), listOf("b", "a"), mapOf("a" to 2, "n" to 1), listOf(Bookmark("a", 5, "z")),
+        ).moved(mapOf("a" to "n"))
+        assertEquals(listOf("n", "b"), data.playlists[0].keys)
+        assertEquals(listOf("b", "n"), data.recent)
+        assertEquals(mapOf("n" to 3), data.plays)
+        assertEquals("n", data.bookmarks.single().key)
+    }
+
+    @Test fun `skryti plati i pro podslozky`() {
+        val hidden = setOf("WhatsApp/Voice/")
+        assertTrue(isHidden("WhatsApp/Voice/202601/", hidden))
+        assertTrue(!isHidden("WhatsApp/Audio/", hidden) && !isHidden("", setOf("")))
+        val songs = listOf("WhatsApp/Voice/1/", "WhatsApp/Voice/2/", "Music/").mapIndexed { i, f -> song(i + 1L, "S$i", folder = f) }
+        assertEquals(listOf("Music/", "WhatsApp/Voice/", "WhatsApp/Voice/1/", "WhatsApp/Voice/2/"), foldersToHide(songs))
+        assertEquals(1, LibraryState(songs, hidden, true).songs.size)
+        assertEquals(3, LibraryState(songs, hidden, true).byKey.size)
+    }
+
+    @Test fun `zaloha se vrati stejna`() {
+        val backup = Backup(
+            UserData(listOf(Playlist(1, "Běh", listOf("a"))), listOf("a"), listOf("a"), mapOf("a" to 1), listOf(Bookmark("a", 1_000, "Úvod"))),
+            mapOf("a" to 60_000L), mapOf("a" to Print(10, 20)),
+            SavedSettings(Look(ThemeMode.DARK, Accent.TEAL), EqSettings(true, listOf(100, -100), 5), 1.5f, true, setOf("X/")),
+        )
+        assertEquals(backup, Backup.fromJson(backup.toJson()))
+    }
+
+    @Test fun `vadna zaloha se odmitne`() {
+        for (text in listOf("", "[]", "{}", "{\"format\":\"player-backup\",\"version\":1}", "{\"format\":\"player-backup\",\"version\":9}")) {
+            try {
+                Backup.fromJson(text)
+                org.junit.Assert.fail("Prošlo: $text")
+            } catch (_: BackupException) {
+            }
+        }
+    }
+
+    @Test fun `data z verze 1_1 jdou nacist`() {
+        val old = """{"version":1,"playlists":[],"favorites":["a"],"recent":[],"plays":{}}"""
+        assertEquals(UserData(favorites = listOf("a")), UserData.fromJson(old))
     }
 }

@@ -74,6 +74,7 @@ class PlaybackService : MediaSessionService() {
         effects = AudioEffects(audioSession).also { eqInfo.value = it.info }
         scope.launch { app.settings.eq.collect { effects?.apply(it) } }
         scope.launch { app.settings.speed.collect { applyLongMode() } }
+        scope.launch { app.settings.skipSilence.collect { applyLongMode() } }
         scope.launch { SleepTimer.state.collectLatest(::runSleepTimer) }
         scope.launch {
             val saved = savedQueue() ?: return@launch
@@ -138,6 +139,7 @@ class PlaybackService : MediaSessionService() {
     /** Rychlost a tlačítka ±30 s mají smysl u mluveného slova, hudbu nechávají být. */
     private fun applyLongMode() {
         val long = song(player.currentMediaItem)?.isLong == true
+        player.skipSilenceEnabled = long && app.settings.skipSilence.value
         player.setPlaybackSpeed(if (long) app.settings.speed.value else 1f)
         session.setMediaButtonPreferences(if (long) skipButtons else emptyList())
     }
