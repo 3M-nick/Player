@@ -15,6 +15,9 @@ sealed interface Sleep {
     data object EndOfTrack : Sleep
 }
 
+/** Nejvýš 12 hodin; null znamená neplatný vstup. */
+fun parseSleepMinutes(text: String): Int? = text.trim().toIntOrNull()?.takeIf { it in 1..720 }
+
 object SleepTimer {
     private val _state = MutableStateFlow<Sleep?>(null)
     val state: StateFlow<Sleep?> = _state

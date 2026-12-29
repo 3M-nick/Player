@@ -22,6 +22,8 @@ data class PlayerUi(
     val shuffle: Boolean = false,
     val repeat: Int = Player.REPEAT_MODE_OFF,
     val queue: List<Long> = emptyList(),
+    /** Roste s každým posunem, aby se čas překreslil i při pozastavení. */
+    val jumps: Int = 0,
 )
 
 /** Spojení obrazovek se službou. Obrazovky nikdy nesahají na přehrávač přímo. */
@@ -57,14 +59,14 @@ class PlayerConnection(private val context: Context) {
 
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) =
-            publish(player, events.contains(Player.EVENT_TIMELINE_CHANGED))
+            publish(player, events.contains(Player.EVENT_TIMELINE_CHANGED), events.contains(Player.EVENT_POSITION_DISCONTINUITY))
 
         override fun onPlayerError(e: PlaybackException) {
             error.value = "Skladbu nejde přehrát"
         }
     }
 
-    private fun publish(p: Player, queueChanged: Boolean) {
+    private fun publish(p: Player, queueChanged: Boolean, jumped: Boolean = false) {
         _ui.value = PlayerUi(
             songId = p.currentMediaItem?.mediaId?.toLongOrNull(),
             index = p.currentMediaItemIndex,
@@ -72,6 +74,7 @@ class PlayerConnection(private val context: Context) {
             shuffle = p.shuffleModeEnabled,
             repeat = p.repeatMode,
             queue = if (queueChanged) List(p.mediaItemCount) { p.getMediaItemAt(it).mediaId.toLongOrNull() ?: -1 } else _ui.value.queue,
+            jumps = _ui.value.jumps + if (jumped) 1 else 0,
         )
     }
 
@@ -102,6 +105,10 @@ class PlayerConnection(private val context: Context) {
 
     fun next() = with { seekToNextMediaItem() }
     fun previous() = with { seekToPrevious() }
+    fun skipBy(ms: Long) = with {
+        val target = (currentPosition + ms).coerceAtLeast(0)
+        seekTo(if (duration == C.TIME_UNSET) target else target.coerceAtMost(duration))
+    }
     fun seekTo(ms: Long) = with { seekTo(ms) }
     fun jumpTo(index: Int) = with { seekToDefaultPosition(index); prepare(); play() }
     fun toggleShuffle() = with { shuffleModeEnabled = !shuffleModeEnabled }

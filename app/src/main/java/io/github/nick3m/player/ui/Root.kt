@@ -57,6 +57,7 @@ class Ui(
     val library: LibraryState,
     val user: UserData,
     val player: PlayerUi,
+    val positions: Map<String, Long>,
     val open: (String) -> Unit,
     val back: () -> Unit,
     val addToPlaylist: (List<Song>) -> Unit,
@@ -121,6 +122,7 @@ private fun Main(app: PlayerApp) {
     val library by app.library.state.collectAsStateWithLifecycle()
     val user by app.userData.state.collectAsStateWithLifecycle()
     val player by app.player.ui.collectAsStateWithLifecycle()
+    val positions by app.positions.state.collectAsStateWithLifecycle()
     val error by app.player.error.collectAsStateWithLifecycle()
     var stack by rememberSaveable { mutableStateOf(listOf(Dest.HOME)) }
     var showPlayer by rememberSaveable { mutableStateOf(false) }
@@ -130,7 +132,7 @@ private fun Main(app: PlayerApp) {
     val screens = rememberSaveableStateHolder()
 
     val ui = Ui(
-        app, library, user, player,
+        app, library, user, player, positions,
         open = { showPlayer = false; if (stack.last() != it) stack = stack + it },
         back = { if (stack.size > 1) stack = stack.dropLast(1) },
         addToPlaylist = { adding = it },
