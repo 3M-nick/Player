@@ -77,6 +77,9 @@ class MusicLibrary(private val context: Context, private val scope: CoroutineSco
             fun text(i: Int, fallback: String) =
                 c.getString(i)?.takeUnless { it.isBlank() || it == MediaStore.UNKNOWN_STRING } ?: fallback
             while (c.moveToNext()) {
+                // Jiné aplikace ukládají mezi hudbu i zálohy; bez délky to není přehratelný zvuk.
+                val duration = c.getLong(9)
+                if (duration <= 0) continue
                 val folder = c.getString(6).orEmpty()
                 val name = c.getString(7).orEmpty()
                 result += Song(
@@ -88,7 +91,7 @@ class MusicLibrary(private val context: Context, private val scope: CoroutineSco
                     albumId = c.getLong(4),
                     genre = text(5, "Bez žánru"),
                     folder = folder,
-                    durationMs = c.getLong(9),
+                    durationMs = duration,
                     track = c.getInt(10),
                     addedAt = c.getLong(11),
                 )

@@ -43,7 +43,7 @@ import org.robolectric.annotation.GraphicsMode
 private val rows = listOf(
     listOf("Bílé noci", "Severní vítr", "Ledovce", 1), listOf("Čekání na déšť", "Severní vítr", "Ledovce", 1),
     listOf("Daleko", "Petra Zimová", "Domů", 2), listOf("Ulice", "Petra Zimová", "Domů", 2),
-    listOf("Žár", "Kapela Uhlí", "Žár", 3),
+    listOf("Žár", "Kapela Uhlí", "Žár", 3), listOf("AutoBackup", "", "", 4),
 )
 
 /** Zastupuje systémovou databázi hudby. */
@@ -55,7 +55,7 @@ class FakeMediaStore : ContentProvider() {
                 val values = mapOf(
                     Media._ID to i + 1L, Media.TITLE to title, Media.ARTIST to artist, Media.ALBUM to album, Media.ALBUM_ID to albumId,
                     Media.RELATIVE_PATH to "Music/", Media.DISPLAY_NAME to "$title.mp3", Media.VOLUME_NAME to "external_primary",
-                    Media.DURATION to 200_000L + i * 7_000, Media.TRACK to i, Media.DATE_ADDED to i,
+                    Media.DURATION to if (title == "AutoBackup") 0L else 200_000L + i * 7_000, Media.TRACK to i, Media.DATE_ADDED to i,
                 )
                 addRow(projection.map { values[it] })
             }
@@ -92,6 +92,7 @@ class ScreenTest {
     @Test fun `seznam hledani a nastaveni`() {
         compose.waitUntil(10_000) { compose.activity.app.library.state.value.loaded }
         compose.onNodeWithText("Bílé noci").assertExists()
+        compose.onNodeWithText("AutoBackup").assertDoesNotExist()
         shot("skladby")
         compose.onNodeWithContentDescription("Hledat").performClick()
         compose.onNodeWithText("Skladba, interpret nebo album").performTextInput("zar")
