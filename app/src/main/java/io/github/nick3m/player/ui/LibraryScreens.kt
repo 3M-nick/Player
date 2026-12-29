@@ -130,6 +130,9 @@ fun HomeScreen(ui: Ui) {
                 !ui.library.loaded -> Column(Modifier.fillMaxSize(), Arrangement.Center, Alignment.CenterHorizontally) {
                     CircularProgressIndicator()
                 }
+                ui.library.songs.isEmpty() && ui.library.all.isNotEmpty() -> EmptyState(
+                    "Všechny složky jsou skryté", "Vrátíš je v Nastavení, v položce Skryté složky.",
+                )
                 ui.library.songs.isEmpty() -> EmptyState(
                     "V telefonu není žádná hudba",
                     "Nahraj skladby (MP3, FLAC, AAC, OGG, WAV) třeba do složky Music. Objeví se tu samy.",
@@ -160,7 +163,13 @@ private fun GroupsTab(ui: Ui, type: GroupType) {
                 leading = {
                     if (type == GroupType.ALBUM) Artwork(group.songs[0].id, Modifier.size(52.dp)) else IconTile(type.icon)
                 },
-                trailing = { CollectionMenu(ui, group.songs) },
+                trailing = {
+                    val hide = MenuAction("Skrýt složku") {
+                        ui.app.settings.run { setHidden(hidden.value + group.key) }
+                        ui.message("Skryto. Zpět ji vrátíš v Nastavení.")
+                    }
+                    CollectionMenu(ui, group.songs, listOfNotNull(hide.takeIf { type == GroupType.FOLDER && group.key.isNotEmpty() }))
+                },
             )
         }
     }

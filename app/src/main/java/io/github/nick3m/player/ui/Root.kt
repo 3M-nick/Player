@@ -73,6 +73,7 @@ object Dest {
     const val SEARCH = "search"
     const val SETTINGS = "settings"
     const val EQ = "eq"
+    const val FOLDERS = "folders"
     const val GROUP = "group:"
     const val PLAYLIST = "playlist:"
     const val SMART = "smart:"
@@ -151,6 +152,7 @@ private fun Main(app: PlayerApp) {
                     when {
                         dest == Dest.SEARCH -> SearchScreen(ui)
                         dest == Dest.SETTINGS -> SettingsScreen(ui)
+                        dest == Dest.FOLDERS -> HiddenFoldersScreen(ui)
                         dest == Dest.EQ -> EqualizerScreen(ui)
                         dest.startsWith(Dest.GROUP) -> GroupScreen(ui, dest.removePrefix(Dest.GROUP))
                         dest.startsWith(Dest.PLAYLIST) -> PlaylistScreen(ui, dest.removePrefix(Dest.PLAYLIST).toLong())

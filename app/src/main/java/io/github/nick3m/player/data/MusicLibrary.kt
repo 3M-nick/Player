@@ -19,17 +19,34 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-class LibraryState(val songs: List<Song> = emptyList(), val loaded: Boolean = false) {
-    val byId: Map<Long, Song> = songs.associateBy { it.id }
-    val byKey: Map<String, Song> = songs.associateBy { it.key }
+/**
+ * @property all vše v telefonu; playlisty a historie z něj hledají i ve skrytých složkách
+ * @property songs jen to, co se má nabízet
+ */
+class LibraryState(val all: List<Song> = emptyList(), hidden: Set<String> = emptySet(), val loaded: Boolean = false) {
+    val songs: List<Song> = all.filterNot { isHidden(it.folder, hidden) }
+    val byId: Map<Long, Song> = all.associateBy { it.id }
+    val byKey: Map<String, Song> = all.associateBy { it.key }
 }
 
 /** Seznam hudby ze systémové databáze MediaStore. Soubory se pouze čtou. */
-class MusicLibrary(private val context: Context, private val scope: CoroutineScope) {
+class MusicLibrary(
+    private val context: Context,
+    private val scope: CoroutineScope,
+    private val hidden: StateFlow<Set<String>>,
+    /** Dostane každé nové načtení dřív, než ho uvidí obrazovky. */
+    private val onScan: suspend (List<Song>) -> Unit,
+) {
     private val _state = MutableStateFlow(LibraryState())
     val state: StateFlow<LibraryState> = _state
     private val mutex = Mutex()
     private var observing = false
+
+    init {
+        scope.launch {
+            hidden.collect { folders -> _state.value.let { if (it.loaded) _state.value = LibraryState(it.all, folders, true) } }
+        }
+    }
 
     fun hasPermission() =
         context.checkSelfPermission(Manifest.permission.READ_MEDIA_AUDIO) == PackageManager.PERMISSION_GRANTED
@@ -44,7 +61,9 @@ class MusicLibrary(private val context: Context, private val scope: CoroutineSco
         mutex.withLock {
             if (onlyIfMissing && _state.value.loaded) return
             observe()
-            _state.value = LibraryState(withContext(Dispatchers.IO) { query() }, loaded = true)
+            val songs = withContext(Dispatchers.IO) { query() }
+            onScan(songs)
+            _state.value = LibraryState(songs, hidden.value, loaded = true)
         }
     }
 
@@ -70,7 +89,7 @@ class MusicLibrary(private val context: Context, private val scope: CoroutineSco
     private fun query(): List<Song> {
         val columns = arrayOf(
             Media._ID, Media.TITLE, Media.ARTIST, Media.ALBUM, Media.ALBUM_ID, Media.GENRE, Media.RELATIVE_PATH,
-            Media.DISPLAY_NAME, Media.VOLUME_NAME, Media.DURATION, Media.TRACK, Media.DATE_ADDED,
+            Media.DISPLAY_NAME, Media.VOLUME_NAME, Media.DURATION, Media.TRACK, Media.DATE_ADDED, Media.SIZE,
         )
         val result = ArrayList<Song>()
         context.contentResolver.query(Media.EXTERNAL_CONTENT_URI, columns, "${Media.IS_MUSIC} != 0", null, null)?.use { c ->
@@ -94,6 +113,7 @@ class MusicLibrary(private val context: Context, private val scope: CoroutineSco
                     durationMs = duration,
                     track = c.getInt(10),
                     addedAt = c.getLong(11),
+                    size = c.getLong(12),
                 )
             }
         }

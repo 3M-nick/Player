@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -27,7 +28,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.Favorite
@@ -41,11 +45,13 @@ import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -77,6 +83,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
+import io.github.nick3m.player.data.Bookmark
 import io.github.nick3m.player.data.Song
 import io.github.nick3m.player.data.formatDuration
 import io.github.nick3m.player.playback.Sleep
@@ -129,6 +136,7 @@ fun NowPlayingScreen(ui: Ui, onClose: () -> Unit) {
     val song = ui.current ?: return
     var showQueue by remember { mutableStateOf(false) }
     var showSleep by remember { mutableStateOf(false) }
+    var showBookmarks by remember { mutableStateOf(false) }
     val window = LocalWindowInfo.current.containerSize
     // Surface pohltí dotyky, aby neprošly na seznam pod přehrávačem.
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainerLow) {
@@ -145,23 +153,24 @@ fun NowPlayingScreen(ui: Ui, onClose: () -> Unit) {
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                     Artwork(song.id, Modifier.fillMaxHeight(.9f).aspectRatio(1f), 1000, 20.dp)
                     Spacer(Modifier.width(24.dp))
-                    Controls(ui, song, { showSleep = true }, { showQueue = true })
+                    Controls(ui, song, { showSleep = true }, { showBookmarks = true }, { showQueue = true })
                 }
             } else {
                 Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 16.dp), Alignment.Center) {
                     Artwork(song.id, Modifier.aspectRatio(1f, matchHeightConstraintsFirst = false), 1000, 24.dp)
                 }
-                Controls(ui, song, { showSleep = true }, { showQueue = true })
+                Controls(ui, song, { showSleep = true }, { showBookmarks = true }, { showQueue = true })
                 Spacer(Modifier.height(20.dp))
             }
         }
     }
     if (showQueue) QueueSheet(ui) { showQueue = false }
+    if (showBookmarks) BookmarkSheet(ui, song) { showBookmarks = false }
     if (showSleep) SleepDialog { showSleep = false }
 }
 
 @Composable
-private fun Controls(ui: Ui, song: Song, onSleep: () -> Unit, onQueue: () -> Unit) {
+private fun Controls(ui: Ui, song: Song, onSleep: () -> Unit, onBookmarks: () -> Unit, onQueue: () -> Unit) {
     val player = ui.app.player
     val sleep by SleepTimer.state.collectAsStateWithLifecycle()
     val on = MaterialTheme.colorScheme.primary
@@ -206,6 +215,7 @@ private fun Controls(ui: Ui, song: Song, onSleep: () -> Unit, onQueue: () -> Uni
                 Icon(Icons.Default.Bedtime, if (sleep != null) "Časovač vypnutí běží" else "Časovač vypnutí", tint = if (sleep != null) on else LocalContentColor.current)
             }
             IconButton({ ui.addToPlaylist(listOf(song)) }) { Icon(Icons.AutoMirrored.Filled.PlaylistAdd, "Přidat do playlistu") }
+            if (song.isLong) IconButton(onBookmarks) { Icon(Icons.Default.Bookmarks, "Záložky") }
             IconButton(onQueue) { Icon(Icons.AutoMirrored.Filled.QueueMusic, "Fronta") }
         }
     }
@@ -262,6 +272,7 @@ private fun SkipButtons(ui: Ui) {
 @Composable
 private fun SpeedButton(ui: Ui) {
     val speed by ui.app.settings.speed.collectAsStateWithLifecycle()
+    val skipSilence by ui.app.settings.skipSilence.collectAsStateWithLifecycle()
     var open by remember { mutableStateOf(false) }
     Box {
         TextButton({ open = true }) { Text("Rychlost ${speedLabel(speed)}") }
@@ -272,6 +283,11 @@ private fun SpeedButton(ui: Ui) {
                     { open = false; ui.app.settings.setSpeed(it) },
                 )
             }
+            HorizontalDivider()
+            DropdownMenuItem(
+                { Text("Přeskakovat ticho") }, { ui.app.settings.setSkipSilence(!skipSilence) },
+                trailingIcon = { Checkbox(skipSilence, null) },
+            )
         }
     }
 }
@@ -295,6 +311,40 @@ private fun QueueSheet(ui: Ui, onDismiss: () -> Unit) {
             }
         }
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BookmarkSheet(ui: Ui, song: Song, onDismiss: () -> Unit) {
+    val store = ui.app.userData
+    val position by position(ui)
+    val bookmarks = ui.user.bookmarks.filter { it.key == song.key }.sortedBy { it.positionMs }
+    var renaming by remember { mutableStateOf<Bookmark?>(null) }
+    ModalBottomSheet(onDismiss) {
+        Text("Záložky", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.titleLarge)
+        LazyColumn {
+            item {
+                MediaRow(
+                    "Přidat záložku", "Na místo ${formatDuration(position)}",
+                    { store.addBookmark(Bookmark(song.key, ui.app.player.positionMs(), "Záložka ${bookmarks.size + 1}")) },
+                    leading = { IconTile(Icons.Default.Add) },
+                )
+            }
+            items(bookmarks) { mark ->
+                MediaRow(
+                    mark.name, formatDuration(mark.positionMs), { ui.app.player.seekTo(mark.positionMs) },
+                    leading = { IconTile(Icons.Default.Bookmark) },
+                    trailing = {
+                        OverflowMenu(listOf(
+                            MenuAction("Přejmenovat") { renaming = mark },
+                            MenuAction("Smazat záložku") { store.deleteBookmark(mark) },
+                        ))
+                    },
+                )
+            }
+        }
+    }
+    renaming?.let { mark -> NameDialog("Přejmenovat záložku", mark.name, { renaming = null }) { store.renameBookmark(mark, it) } }
 }
 
 @Composable

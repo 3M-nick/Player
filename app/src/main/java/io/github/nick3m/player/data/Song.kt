@@ -18,6 +18,7 @@ data class Song(
     val durationMs: Long,
     val track: Int,
     val addedAt: Long,
+    val size: Long,
 ) {
     /** Rozhovory, podcasty a audioknihy: pamatuje se místo a jde měnit rychlost. */
     val isLong get() = durationMs >= 10 * 60_000
@@ -66,6 +67,20 @@ fun List<Song>.grouped(type: GroupType): List<SongGroup> = groupBy {
         else -> SongGroup(key, key, count, songs.sortedFor(SongSort.TITLE))
     }
 }.sortedWith(compareBy(czech) { it.title })
+
+/** Složka je skrytá i se vším uvnitř, protože třeba WhatsApp dělí nahrávky do podsložek po týdnech. */
+fun isHidden(folder: String, hidden: Set<String>): Boolean = hidden.any { it.isNotEmpty() && folder.startsWith(it) }
+
+/** Složky s hudbou a jejich společné nadřazené složky, ze kterých jde vybírat ke skrytí. */
+fun foldersToHide(songs: List<Song>): List<String> {
+    val folders = songs.map { it.folder }.filter { it.isNotEmpty() }.toSet()
+    val children = HashMap<String, MutableSet<String>>()
+    for (folder in folders) {
+        val parts = folder.trimEnd('/').split('/')
+        for (i in 1 until parts.size) children.getOrPut(parts.take(i).joinToString("/", postfix = "/")) { HashSet() } += parts[i]
+    }
+    return (folders + children.filterValues { it.size > 1 }.keys).sortedWith(czech)
+}
 
 private val marks = Regex("\\p{Mn}+")
 
